@@ -5,7 +5,7 @@ Uruchomienie eksperymentu z pliku konfiguracyjnego JSON.
 
 Struktura konfiguracji (wszystkie klucze poza "name" mają wartości domyślne z DEFAULTS):
     name, description, seed, data, drop_low_quality, temperature_target, temperature_reference,
-    split, blocks, inner_cv, n_jobs, features, models, baseline, common_folds, grids, model_params,
+    exclude_temperatures, split, blocks, inner_cv, n_jobs, features, models, baseline, common_folds, grids, model_params,
     include_zero_end_train, roi_window_cm, roi_window_min_coverage, train_windows_per_sample,
     conformal, uncertainty, final_table,
     variants: [ {name, ...dowolne nadpisania powyższych kluczy...}, ... ]   (opcjonalne)
@@ -16,7 +16,9 @@ Klucz "experiment" wybiera rodzaj eksperymentu:
     "spatial"             - punkt 7: okna przestrzenne wzdłuż ROI (pipeline/spatial.py).
 
 Bez "variants" wykonywany jest jeden wariant. Z "variants" każdy wariant trafia do własnego
-podkatalogu, a dodatkowo powstaje zbiorcza tabela variants_summary.
+podkatalogu, a dodatkowo powstaje zbiorcza tabela variants_summary. Jeżeli część wariantów ma
+niepuste "exclude_temperatures", powstaje też tabela exclusion_effect (pipeline/exclusion.py):
+porównanie z wariantem bez wykluczeń o tym samym schemacie podziału, na tych samych próbkach testowych.
 """
 import copy
 import hashlib
@@ -35,6 +37,7 @@ from .cv import run_cv
 from .models import get_model_spec
 from .reduced_calibration import run_reduced_calibration
 from .roi_windows import window_table
+from .exclusion import exclusion_effect, plot_exclusion_effect
 from .final_table import build_final_table, compact_final_table
 from .report import build_report, compact_summary, plot_rmse_vs_window, write_table
 from .uncertainty import run_uncertainty
@@ -52,6 +55,9 @@ DEFAULTS = {
     "drop_low_quality": True,
     "temperature_target": "dT",   # cel temperaturowy: dT (deltaT_label) | Tp (T_plate_label)
     "temperature_reference": "auto",  # T_ref dla modeli fizycznych (liczą w T - T_ref); auto: patrz niżej
+    # poziomy temperatury (w jednostkach celu temperaturowego, np. [0, 16.2] dla dT) usuwane z CAŁEGO
+    # zbioru przed podziałem na foldy: trening, test, kalibracja i zero_end; [] = bez wykluczeń
+    "exclude_temperatures": [],
     "split": "condition",         # condition (główny) | temperature | series | pressure | block
     "blocks": None,               # tylko dla split = "block": lista prostokątów w (T, p)
     "inner_cv": {"n_splits": 3, "group": "series_id"},   # kolumna grupująca strojenie: series_id | condition_id
@@ -171,12 +177,41 @@ def resolve_temperature_reference(df, cfg):
     return float(vals[0])
 
 
+def exclude_temperatures(df, cfg, out_dir=None):
+    """
+    Usuwa z danych wszystkie rekordy poziomów temperatury z cfg["exclude_temperatures"] (jednostki celu
+    temperaturowego). Wartość, która nie pasuje do żadnego poziomu, jest błędem (nie cichą zmianą).
+    T_ref modeli fizycznych jest wyznaczane wcześniej, na pełnych danych, więc wykluczenie serii
+    referencyjnej (dT = 0) nie zmienia układu odniesienia temperatury.
+    """
+    levels = cfg.get("exclude_temperatures") or []
+    if not levels:
+        return df
+    t_col = temperature_target(cfg)
+    present = np.unique(df[t_col].to_numpy(dtype=float))
+    unknown = [v for v in levels if not np.any(np.isclose(present, float(v), atol=1e-6))]
+    if unknown:
+        raise ValueError(f"exclude_temperatures: {unknown} nie pasuje do żadnego poziomu {t_col}. "
+                         f"Dostępne: {[float(v) for v in present]}")
+    drop = np.zeros(len(df), dtype=bool)
+    for v in levels:
+        drop |= np.isclose(df[t_col].to_numpy(dtype=float), float(v), atol=1e-6)
+    removed = df[drop]
+    summary = (removed.groupby([t_col, "series_id", "point_type"]).size().rename("n_records").reset_index())
+    if out_dir is not None:
+        write_table(summary, out_dir, "excluded_temperatures",
+                    f"Records removed from the whole dataset (exclude_temperatures = {list(levels)}, target {t_col})")
+    print(f"Wykluczone temperatury {t_col} = {list(levels)}: usunięto {int(drop.sum())} z {len(df)} rekordów")
+    return df[~drop].reset_index(drop=True)
+
+
 def run_variant(cfg, out_dir):
     os.makedirs(out_dir, exist_ok=True)
     np.random.seed(cfg["seed"])
 
     df = load_data(cfg)
     cfg["temperature_reference"] = resolve_temperature_reference(df, cfg)
+    df = exclude_temperatures(df, cfg, out_dir)
     leaked = sorted(set(cfg["features"]) & ({"pressure", *TEMPERATURE_TARGETS}))
     if leaked:
         raise RuntimeError(f"Etykiety wśród cech (przeciek celu): {leaked}")
@@ -201,6 +236,7 @@ def run_variant(cfg, out_dir):
     result["split_diagnostics"] = split_diagnostics(df, result["fold_defs"], temperature_target(cfg))
     info = build_report(result, df, cfg, out_dir)
     info["uncertainty"] = run_uncertainty(df, cfg, result, info, out_dir)
+    info["predictions"] = result["predictions"]
 
     print(f"\n[{cfg['name']}] foldy referencyjne ({info['common_folds_policy']}): {info['common_folds']}, "
           f"wykluczone: {info['excluded_folds']}")
@@ -237,7 +273,7 @@ def run_from_config(path):
         variants = [{}]
 
     rows, rows_samples = [], []
-    infos = {}
+    infos, variant_cfgs = {}, {}
     for v in variants:
         cfg = copy.deepcopy(base)
         cfg.update(v)
@@ -251,6 +287,7 @@ def run_from_config(path):
         if info is None:
             continue
         infos[v.get("name", base["name"])] = info
+        variant_cfgs[v.get("name", base["name"])] = cfg
 
         s = info["summary_common"].copy()
         s.insert(0, "variant", v.get("name", base["name"]))
@@ -267,27 +304,38 @@ def run_from_config(path):
         write_table(summary, run_dir, "variants_summary")
         cols = ["variant", "model", "n_folds"] + [c for c in summary.columns
                                                  if c.endswith("_mean") and ("mae" in c or "rmse" in c)]
-        write_table(summary[cols], run_dir, "variants_table", "Porównanie wariantów (średnie po wspólnych foldach)")
+        write_table(summary[cols], run_dir, "variants_table", "Variant comparison (means over reference folds)")
         samples = pd.concat(rows_samples, ignore_index=True)
         if samples["roi_window_cm"].nunique() > 1:
             cols_s = ["variant", "roi_window_cm", "model", "n_folds"] + [
                 c for c in samples.columns if c.endswith("_mean") and ("mae" in c or "rmse" in c)]
             write_table(samples[cols_s], run_dir, "variants_table_sample_level",
-                        "Porównanie wariantów na poziomie próbki (predykcja = średnia z okien ROI)")
+                        "Variant comparison at sample level (prediction = mean over ROI windows)")
             win = summary.assign(roi_window_cm=samples["roi_window_cm"].to_numpy())
             plot_rmse_vs_window(win, samples, os.path.join(run_dir, "rmse_vs_roi_window.png"), get_targets(base))
+
+    if len(variants) > 1 and infos:
+        effect = exclusion_effect(infos, variant_cfgs, get_targets(base))
+        if not effect.empty:
+            write_table(effect, run_dir, "exclusion_effect",
+                        "Effect of removing temperature levels: each variant with exclude_temperatures vs the variant "
+                        "with the same split and no exclusions, on the same test samples (the reference variant's "
+                        "predictions for the removed temperatures are dropped). RMSE = mean over test groups; "
+                        "diff = excluded - reference (negative = removal helps); wins = test groups where the "
+                        "excluded variant is better", 4)
+            plot_exclusion_effect(effect, run_dir, get_targets(base))
 
     if base.get("final_table") and infos:
         targets = get_targets(base)
         table, ft = build_final_table(infos, base, targets)
         write_table(table, run_dir, "final_comparison",
-                    f"Końcowe porównanie modeli (pkt 11): schemat główny {ft['main']}; LOSO / LOTO / LOPO = "
-                    f"{ft['loso']} / {ft['loto']} / {ft['lopo']}; przedziały predykcji z {ft['conformal']}; "
-                    f"zero_end z {ft['zero_end']}", 4)
+                    f"Final model comparison (item 11): main scheme {ft['main']}; LOSO / LOTO / LOPO / BLOCK = "
+                    f"{ft['loso']} / {ft['loto']} / {ft['lopo']} / {ft['block']}; prediction intervals from "
+                    f"{ft['conformal']}; zero_end from {ft['zero_end']}", 4)
         write_table(compact_final_table(table, targets, ft), run_dir, "final_comparison_compact",
-                    "Końcowe porównanie modeli (pkt 11). Średnie po foldach referencyjnych; max|e| = maksimum po "
-                    "predykcjach testowych; PI = połowa szerokości przedziału konforemnego (inf = za mało bloków); "
-                    "min. l. stanów = identyfikowalność / empirycznie (run_reduced)")
+                    "Final model comparison (item 11). Means over reference folds; max|e| = maximum over test "
+                    "predictions; PI = half-width of the conformal interval (inf = too few blocks); "
+                    "min. states = identifiability / empirical (run_reduced)")
         print("\nTABELA KOŃCOWA:\n" + compact_final_table(table, targets, ft).to_string(index=False))
 
     meta["finished"] = datetime.now().isoformat(timespec="seconds")

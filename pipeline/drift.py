@@ -80,7 +80,7 @@ def series_sequence(df, times):
         rows.append({
             "series_id": sid, "t_start": t0, "t_zero_end": t1,
             "duration_min": (t1 - t0).total_seconds() / 60 if pd.notna(t1) else np.nan,
-            "sweep": "rosnący" if rho > 0.5 else ("malejący" if rho < -0.5 else "mieszany"),
+            "sweep": "increasing" if rho > 0.5 else ("decreasing" if rho < -0.5 else "mixed"),
             "p_before_zero_end": before, "p_max": g["pressure"].max(),
             "zero_start_is_first": bool(len(zs) and zs["t"].min() <= g["t"].min()),
         })
@@ -217,71 +217,71 @@ def answers(params, pairs, rmse_ref, corr_check, t_col, rd_summary=None, profile
     rows = []
     am, ad = pairs["delta_m"].abs().mean(), pairs["delta_d"].abs().mean()
     aT, ap = pairs["dT_drift"].abs().mean(), pairs["dp_drift"].abs().mean()
-    rows.append({"pytanie": "1. wspólna czy różnicowa",
-                 "wynik": f"|Δm| = {am:.3f} GHz, |Δd| = {ad:.3f} GHz (stosunek {am / ad:.1f}); "
-                          f"po przeliczeniu: |ΔT| = {aT:.3f} °C, |Δp| = {ap:.3f} MPa",
-                 "wniosek": "dryft głównie w składowej wspólnej (temperaturowej)" if am > 2 * ad
-                            else "dryft w obu składowych porównywalny"})
+    rows.append({"question": "1. common or differential component",
+                 "result": f"|Δm| = {am:.3f} GHz, |Δd| = {ad:.3f} GHz (ratio {am / ad:.1f}); "
+                           f"converted: |ΔT| = {aT:.3f} °C, |Δp| = {ap:.3f} MPa",
+                 "conclusion": "drift mainly in the common (temperature) component" if am > 2 * ad
+                               else "drift comparable in both components"})
 
     r, pv = _spearman(params[t_col].to_numpy(float), params["dT_drift"].to_numpy(float))
     ra, pva = _spearman(params[t_col].to_numpy(float), params["dT_drift"].abs().to_numpy(float))
-    rows.append({"pytanie": f"2. zależność od temperatury ({t_col})",
-                 "wynik": f"Spearman(T, ΔT_drift) = {r:.2f} (p = {pv:.2f}); "
-                          f"Spearman(T, |ΔT_drift|) = {ra:.2f} (p = {pva:.2f}); n = {len(params)} serii",
-                 "wniosek": "brak istotnej zależności (mała liczba serii)" if not (pv < 0.05 or pva < 0.05)
-                            else "zależność istotna na poziomie 0,05"})
+    rows.append({"question": f"2. dependence on temperature ({t_col})",
+                 "result": f"Spearman(T, ΔT_drift) = {r:.2f} (p = {pv:.2f}); "
+                           f"Spearman(T, |ΔT_drift|) = {ra:.2f} (p = {pva:.2f}); n = {len(params)} series",
+                 "conclusion": "no significant dependence (few series)" if not (pv < 0.05 or pva < 0.05)
+                               else "dependence significant at the 0.05 level"})
 
     pmax = params["p_max"].nunique()
     grp = params.groupby("sweep")["dT_drift"].agg(["mean", "count"])
     rd, pvd = _spearman(params["duration_min"].to_numpy(float), params["dT_drift"].abs().to_numpy(float))
-    rows.append({"pytanie": "3. zależność od maksymalnego ciśnienia / historii ciśnienia",
-                 "wynik": (f"p_max we wszystkich seriach = {params['p_max'].iloc[0]:g} MPa (nie da się testować); "
-                           if pmax == 1 else f"p_max: {sorted(params['p_max'].unique())}; ")
-                          + "; ".join(f"przebieg {k}: śr. ΔT_drift = {v['mean']:+.3f} °C (n = {int(v['count'])})"
-                                      for k, v in grp.iterrows())
-                          + f"; Spearman(czas serii, |ΔT_drift|) = {rd:.2f} (p = {pvd:.2f})",
-                 "wniosek": "maksymalne ciśnienie stałe - pytanie nierozstrzygalne na tych danych; "
-                            "porównanie kierunku przebiegu i czasu trwania serii w tabeli"})
+    rows.append({"question": "3. dependence on maximum pressure / pressure history",
+                 "result": (f"p_max in all series = {params['p_max'].iloc[0]:g} MPa (cannot be tested); "
+                            if pmax == 1 else f"p_max: {sorted(params['p_max'].unique())}; ")
+                           + "; ".join(f"{k} sweep: mean ΔT_drift = {v['mean']:+.3f} °C (n = {int(v['count'])})"
+                                       for k, v in grp.iterrows())
+                           + f"; Spearman(series duration, |ΔT_drift|) = {rd:.2f} (p = {pvd:.2f})",
+                 "conclusion": "maximum pressure is constant - the question cannot be answered with these data; "
+                               "sweep direction and series duration compared in the table"})
 
-    rows.append({"pytanie": "4. wpływ na T czy p",
-                 "wynik": f"|ΔT_drift| / RMSE_T = {aT / rmse_ref['T']:.2f}, "
-                          f"|Δp_drift| / RMSE_p = {ap / rmse_ref['p']:.2f} "
-                          f"(RMSE modelu odniesienia: {rmse_ref['T']:.3f} °C, {rmse_ref['p']:.3f} MPa)"
-                          + ("" if rd_summary is None else
-                             f"; zero_end out-of-fold: średni |błąd T| = {rd_summary['abs_err_T_mean']:.3f} °C, "
-                             f"|błąd p| = {rd_summary['abs_err_pressure_mean']:.3f} MPa"),
-                 "wniosek": "dryft wpływa głównie na estymację temperatury"
-                            if aT / rmse_ref["T"] > 2 * ap / rmse_ref["p"] else
-                            ("głównie na ciśnienie" if ap / rmse_ref["p"] > 2 * aT / rmse_ref["T"]
-                             else "porównywalnie na T i p")})
+    rows.append({"question": "4. effect on T or p",
+                 "result": f"|ΔT_drift| / RMSE_T = {aT / rmse_ref['T']:.2f}, "
+                           f"|Δp_drift| / RMSE_p = {ap / rmse_ref['p']:.2f} "
+                           f"(reference model RMSE: {rmse_ref['T']:.3f} °C, {rmse_ref['p']:.3f} MPa)"
+                           + ("" if rd_summary is None else
+                              f"; zero_end out-of-fold: mean |T error| = {rd_summary['abs_err_T_mean']:.3f} °C, "
+                              f"|p error| = {rd_summary['abs_err_pressure_mean']:.3f} MPa"),
+                 "conclusion": "drift affects mainly the temperature estimate"
+                               if aT / rmse_ref["T"] > 2 * ap / rmse_ref["p"] else
+                               ("mainly the pressure estimate" if ap / rmse_ref["p"] > 2 * aT / rmse_ref["T"]
+                                else "comparable effect on T and p")})
 
     if corr_check is not None and not corr_check.empty:
         chg_T = corr_check["rmse_T_after"].mean() / corr_check["rmse_T_before"].mean() - 1
         chg_p = corr_check["rmse_p_after"].mean() / corr_check["rmse_p_before"].mean() - 1
         frac_better = (corr_check["rmse_T_after"] < corr_check["rmse_T_before"]).mean()
-        wyn = (f"liniowa korekta dryftu w czasie zmienia RMSE_T o {chg_T * 100:+.1f} % i RMSE_p o "
-               f"{chg_p * 100:+.1f} % (średnio po seriach i modelach; ujemne = poprawa); RMSE_T maleje tylko w "
-               f"{frac_better * 100:.0f} % par (seria, model)")
+        res = (f"a linear-in-time drift correction changes RMSE_T by {chg_T * 100:+.1f} % and RMSE_p by "
+               f"{chg_p * 100:+.1f} % (mean over series and models; negative = improvement); RMSE_T decreases "
+               f"in only {frac_better * 100:.0f} % of (series, model) pairs")
         r = pv = np.nan
         if profile is not None and len(profile) >= 4:
             q = profile[t_col].map(params.set_index(t_col)["dT_drift"]).abs() / rmse_ref["T"]
             r, pv = _spearman(q.to_numpy(float), profile["rmse_T_series"].to_numpy(float))
-            wyn += f"; Spearman(Q_T, RMSE_T pomiarów serii) = {r:.2f} (p = {pv:.2f})"
+            res += f"; Spearman(Q_T, RMSE_T of the series measurements) = {r:.2f} (p = {pv:.2f})"
         predictive = np.isfinite(pv) and pv < 0.05 and r > 0
         if chg_T < -0.02:
-            concl = "dryft z zero_end przewiduje część błędu pomiarów serii - nadaje się do korekty predykcji"
+            concl = "zero_end drift predicts part of the series measurement error - usable for correcting predictions"
         elif predictive:
-            concl = ("korekta liniowa nie działa, ale Q rośnie razem z błędem serii - nadaje się na ostrzeżenie")
+            concl = "linear correction does not work, but Q grows with the series error - usable as a warning"
         else:
-            concl = ("dryft nie narasta liniowo w czasie (często skok przy odciążeniu) i Q nie przewiduje błędu "
-                     "pomiarów serii: zero_end mówi o stabilności punktu zerowego, ale nie nadaje się ani do "
-                     "korekty, ani jako wiarygodne ostrzeżenie dla pozostałych pomiarów serii")
+            concl = ("the drift does not grow linearly in time (often a jump at unloading) and Q does not predict the "
+                     "error of the series measurements: zero_end describes the stability of the zero point, but is "
+                     "usable neither for correction nor as a reliable warning for the other measurements of the series")
     else:
-        wyn, concl = "brak predykcji out-of-fold dla serii z zero_end", "-"
-    rows.append({"pytanie": "5. wskaźnik jakości / ostrzeżenie",
-                 "wynik": "Q = max(|ΔT_drift| / RMSE_T, |Δp_drift| / RMSE_p); Q > 1: ostrzeżenie, Q > 2: "
-                          "predykcja niewiarygodna. " + wyn,
-                 "wniosek": concl})
+        res, concl = "no out-of-fold predictions for series with zero_end", "-"
+    rows.append({"question": "5. quality indicator / warning",
+                 "result": "Q = max(|ΔT_drift| / RMSE_T, |Δp_drift| / RMSE_p); Q > 1: warning, Q > 2: "
+                           "unreliable prediction. " + res,
+                 "conclusion": concl})
     return pd.DataFrame(rows)
 
 
@@ -290,7 +290,7 @@ def quality_flags(params, rmse_ref):
     q_p = params["dp_drift"].abs() / rmse_ref["p"]
     q = np.maximum(q_t, q_p)
     return params.assign(Q_T=q_t, Q_p=q_p, Q=q,
-                         flag=np.where(q > 2, "niewiarygodna", np.where(q > 1, "ostrzeżenie", "ok")))
+                         flag=np.where(q > 2, "unreliable", np.where(q > 1, "warning", "ok")))
 
 
 # ---------------------------------------------------------------- wykres
@@ -305,18 +305,18 @@ def plot_drift(params, pairs, t_col, out_path):
     lim = max(pairs["delta_m"].abs().max(), pairs["delta_d"].abs().max()) * 1.1
     ax.set_xlim(-lim, lim); ax.set_ylim(-lim, lim)
     ax.axhline(0, color="k", lw=0.5); ax.axvline(0, color="k", lw=0.5)
-    ax.set_xlabel("Δm (wspólna) [GHz]"); ax.set_ylabel("Δd (różnicowa) [GHz]")
-    ax.set_title("Dryft par zero_end - zero_start")
+    ax.set_xlabel("Δm (common) [GHz]"); ax.set_ylabel("Δd (differential) [GHz]")
+    ax.set_title("Drift of zero_end - zero_start pairs")
     ax = axes[1]
     for sweep, g in params.groupby("sweep"):
-        ax.errorbar(g[t_col], g["dT_drift"], yerr=g["dT_drift_std"], fmt="o", capsize=3, label=f"przebieg {sweep}")
+        ax.errorbar(g[t_col], g["dT_drift"], yerr=g["dT_drift_std"], fmt="o", capsize=3, label=f"{sweep} sweep")
     ax.axhline(0, color="k", lw=0.5)
-    ax.set_xlabel(f"{t_col} [°C]"); ax.set_ylabel("ΔT_drift [°C]"); ax.set_title("Dryft temperatury wg serii")
+    ax.set_xlabel(f"{t_col} [°C]"); ax.set_ylabel("ΔT_drift [°C]"); ax.set_title("Temperature drift by series")
     ax.legend(fontsize=8)
     ax = axes[2]
     ax.errorbar(params[t_col], params["dp_drift"], yerr=params["dp_drift_std"], fmt="s", capsize=3, color="C3")
     ax.axhline(0, color="k", lw=0.5)
-    ax.set_xlabel(f"{t_col} [°C]"); ax.set_ylabel("Δp_drift [MPa]"); ax.set_title("Dryft ciśnienia wg serii")
+    ax.set_xlabel(f"{t_col} [°C]"); ax.set_ylabel("Δp_drift [MPa]"); ax.set_title("Pressure drift by series")
     fig.tight_layout()
     fig.savefig(out_path, dpi=140)
     plt.close(fig)

@@ -202,11 +202,11 @@ def compact_uncertainty(summary, targets, ci):
         for c, name in [(f"{t}_rmse", f"RMSE {t}"), (f"{t}_rmse_diff_vs_ref", f"dRMSE {t} vs ref")]:
             if f"{c}_median" not in summary:
                 continue
-            out[f"{name} (mediana [{pct}%])"] = [
+            out[f"{name} (median [{pct}%])"] = [
                 "" if pd.isna(m) else f"{m:.3f} [{l:.3f}; {h:.3f}]"
                 for m, l, h in zip(summary[f"{c}_median"], summary[f"{c}_lo"], summary[f"{c}_hi"])]
             if f"{c}_P_better" in summary:
-                out[f"P(lepszy) {t}"] = summary[f"{c}_P_better"].map(lambda v: "" if pd.isna(v) else f"{v:.2f}")
+                out[f"P(better) {t}"] = summary[f"{c}_P_better"].map(lambda v: "" if pd.isna(v) else f"{v:.2f}")
     return out
 
 
@@ -229,7 +229,7 @@ def plot_uncertainty(per_rep, models, ref, targets, ci, out_path):
             ax.invert_yaxis()
             if i == 1:
                 ax.axvline(0, color="k", lw=0.8)
-            ax.set_title(f"{title}: mediana i {int(round(ci * 100))}% przedział")
+            ax.set_title(f"{title}: median and {int(round(ci * 100))}% interval")
             ax.grid(axis="x", alpha=0.3)
     fig.tight_layout()
     fig.savefig(out_path, dpi=140)
@@ -284,22 +284,22 @@ def run_uncertainty(df, cfg, result, info, out_dir):
     summary = summarize_replicates(per_rep, models, ref, targets, u["ci"], info.get("summary_common"))
     pct = int(round(u["ci"] * 100))
     write_table(summary, out_dir, "uncertainty_summary",
-                f"Replikacje (n = {B}, bootstrap blokowy {u['block']}): mediana i przedział {pct}% "
-                f"dla RMSE, MAE i różnicy RMSE względem {ref}", 4)
+                f"Replicates (n = {B}, block bootstrap over {u['block']}): median and {pct}% interval "
+                f"of RMSE, MAE and the RMSE difference relative to {ref}", 4)
     write_table(compact_uncertainty(summary, targets, u["ci"]), out_dir, "uncertainty_table",
-                f"Niepewność wyników: mediana [{pct}% przedział] po {B} replikacjach; "
-                f"dRMSE < 0 = model lepszy niż {ref}; P(lepszy) = odsetek replikacji z dRMSE < 0")
+                f"Uncertainty of the results: median [{pct}% interval] over {B} replicates; "
+                f"dRMSE < 0 = model better than {ref}; P(better) = share of replicates with dRMSE < 0")
     status = raw.groupby(["model", "status"]).size().unstack(fill_value=0).reset_index()
-    write_table(status, out_dir, "uncertainty_status", "Liczba dopasowań w replikacjach wg statusu")
+    write_table(status, out_dir, "uncertainty_status", "Number of fits in the replicates by status")
 
     coef_sum = pd.DataFrame()
     if not coefs.empty:
         src = coefs[coefs["fold"] == 0] if u["full_data_fit"] else coefs
         coef_sum = coefficient_summary(src, ci=u["ci"])
         write_table(coef_sum, out_dir, "uncertainty_coefficients",
-                    f"Współczynniki modeli: mediana i przedział {pct}% po replikacjach "
-                    f"({'dopasowanie do bootstrapowej próby całego zbioru' if u['full_data_fit'] else 'wszystkie foldy'}); "
-                    "CD-LIN: współczynniki przy m (wspólna) i d (różnicowa) w jednostkach cech", 6)
+                    f"Model coefficients: median and {pct}% interval over replicates "
+                    f"({'fit to a bootstrap sample of the whole dataset' if u['full_data_fit'] else 'all folds'}); "
+                    "CD-LIN: coefficients of m (common) and d (differential) in feature units", 6)
     plot_uncertainty(per_rep, models, ref, targets, u["ci"], os.path.join(out_dir, "uncertainty_rmse.png"))
     print(compact_uncertainty(summary, targets, u["ci"]).to_string(index=False))
     return {"summary": summary, "per_replicate": per_rep, "coefficients": coef_sum, "reference": ref,

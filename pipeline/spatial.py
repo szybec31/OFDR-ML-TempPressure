@@ -278,12 +278,12 @@ def _plot_rmse_vs_L(table, out_path, targets, stat="mean"):
                 ax.plot(g["L_m"] * 100, g[f"{t}_rmse_wmedian"], marker="o", ms=4, ls=ls, label=f"{model} ({mode})")
         ax.set_xscale("log")
         ax.set_yscale("log")
-        ax.set_xlabel("długość okna L [cm]")
+        ax.set_xlabel("window length L [cm]")
         ax.set_ylabel(f"RMSE {'p' if t == 'pressure' else t} [{unit}]")
         ax.grid(True, which="both", alpha=0.3)
     axes[0].legend(fontsize=8)
-    fig.suptitle("RMSE w funkcji długości okna uśredniania " + (
-        "(średnia ± std po foldach)" if stat == "mean" else "(mediana po oknach RMSE okna - odporna na pojedyncze okna)"))
+    fig.suptitle("RMSE vs averaging window length " + (
+        "(mean ± std over folds)" if stat == "mean" else "(median over windows of the window RMSE - robust to single windows)"))
     fig.tight_layout()
     fig.savefig(out_path, dpi=150)
     plt.close(fig)
@@ -300,8 +300,8 @@ def _plot_profiles(prof, L, out_path, targets):
         ax.set_yscale("log")
         ax.grid(True, alpha=0.3)
     axes[0].legend(fontsize=8)
-    axes[1].set_xlabel("położenie wzdłuż włókna z [m]")
-    fig.suptitle(f"Błąd w poszczególnych oknach L = {L} cm (predykcje out-of-fold)")
+    axes[1].set_xlabel("position along the fibre z [m]")
+    fig.suptitle(f"Error in individual windows, L = {L} cm (out-of-fold predictions)")
     fig.tight_layout()
     fig.savefig(out_path, dpi=150)
     plt.close(fig)
@@ -325,13 +325,13 @@ def _plot_sensitivity(sens, L, out_path):
         out = (sens[col] < lo - pad) | (sens[col] > hi + pad)
         if out.any():
             ax.scatter(sens["z_m"][out], np.clip(sens[col][out], lo - pad, hi + pad), marker="x", c="r", s=25,
-                       label=f"poza skalą: {out.sum()}")
+                       label=f"off scale: {out.sum()}")
             ax.legend(fontsize=7, loc="best")
         ax.set_ylabel(lab, fontsize=9)
         ax.grid(True, alpha=0.3)
     for ax in axes[-1]:
         ax.set_xlabel("z [m]")
-    fig.suptitle(f"Lokalne czułości (AN-JOINT na wszystkich rekordach), okna L = {L} cm; pasmo = ±2 SE")
+    fig.suptitle(f"Local sensitivities (AN-JOINT on all records), windows L = {L} cm; band = ±2 SE")
     fig.tight_layout()
     fig.savefig(out_path, dpi=150)
     plt.close(fig)
@@ -405,9 +405,9 @@ def run_spatial(cfg, out_dir, df):
     full_rows = table[table["L_label"] == "full"]
     table = pd.concat([table[table["L_label"] != "full"]] +
                       [full_rows.assign(mode=m) for m in modes], ignore_index=True)
-    write_table(table, out_dir, "rmse_vs_L", "RMSE w funkcji długości okna (średnia i std po foldach)")
+    write_table(table, out_dir, "rmse_vs_L", "RMSE vs window length (mean and std over folds)")
     write_table(_min_length(table, cfg["targets"], cfg["thresholds"], targets), out_dir, "min_window_length",
-                "Minimalna długość okna spełniająca kryterium (L i wszystkie dłuższe okna)", digits=1)
+                "Minimum window length meeting the criterion (L and all longer windows)", digits=1)
     _plot_rmse_vs_L(table, os.path.join(out_dir, "rmse_vs_L.png"), targets)
     _plot_rmse_vs_L(table, os.path.join(out_dir, "rmse_vs_L_window_median.png"), targets, stat="median")
 
@@ -415,8 +415,8 @@ def run_spatial(cfg, out_dir, df):
         prof = pd.DataFrame(prof_rows)
         prof.to_csv(os.path.join(out_dir, "window_rmse_profiles.csv"), index=False)
         bad = _outlier_windows(prof)
-        write_table(bad if not bad.empty else pd.DataFrame({"info": ["brak okien odstających"]}),
-                    out_dir, "outlier_windows", "Okna z RMSE > mediana + 3 MAD (systematycznie większy błąd)")
+        write_table(bad if not bad.empty else pd.DataFrame({"info": ["no outlier windows"]}),
+                    out_dir, "outlier_windows", "Windows with RMSE > median + 3 MAD (systematically larger error)")
         for L in cfg["profile_lengths_cm"]:
             _plot_profiles(prof, L, os.path.join(out_dir, f"window_rmse_L{L}cm.png"), targets)
 
@@ -428,7 +428,7 @@ def run_spatial(cfg, out_dir, df):
     if hom_rows:
         hom = pd.concat(hom_rows, ignore_index=True)
         write_table(hom[["L_cm"] + [c for c in hom.columns if c != "L_cm"]], out_dir, "sensitivity_homogeneity",
-                    "Jednorodność lokalnych czułości (std/SE >> 1: niejednorodność ponad niepewność dopasowania)",
+                    "Homogeneity of local sensitivities (std/SE >> 1: non-uniformity beyond the fit uncertainty)",
                     digits=4)
 
     print("\n" + table[["L_label", "n_windows", "model", "mode"] + [f"{t}_rmse" for t in targets]].to_string(index=False))

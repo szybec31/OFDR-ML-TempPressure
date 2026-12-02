@@ -65,11 +65,11 @@ class PhysicalModel(BaseEstimator, RegressorMixin):
         if usable(target):
             return float(target)
         if not allow_nearest:
-            raise NotIdentifiableError(f"brak punktów kalibracji {what} = {target:g} w danych treningowych")
+            raise NotIdentifiableError(f"no calibration points at {what} = {target:g} in the training data")
         for level in sorted(np.unique(values), key=lambda v: (abs(v - target), v)):
             if usable(level):
                 return float(level)
-        raise NotIdentifiableError(f"brak poziomu {what} pozwalającego na kalibrację")
+        raise NotIdentifiableError(f"no {what} level allows calibration")
 
     def fit(self, X, y):
         if self.pressure_calibration not in ("strict", "nearest_temperature"):
@@ -85,7 +85,7 @@ class PhysicalModel(BaseEstimator, RegressorMixin):
 
         joint = (X["is_joint_regression"] == True).to_numpy()
         if not np.any(joint):
-            raise NotIdentifiableError("brak rekordów kalibracyjnych w danych treningowych")
+            raise NotIdentifiableError("no calibration records in the training data")
         t_j, p_j = t_true[joint], p_true[joint]
 
         t_cal = 0.0 if self.calibration_temperature is None else float(self.calibration_temperature) - self.t_ref
@@ -93,11 +93,11 @@ class PhysicalModel(BaseEstimator, RegressorMixin):
 
         # A, B bez wyrazu wolnego: 2 poziomy temperatury; z wyrazem wolnym (p != 0): 3
         p_used = self._pick_level(p_j, t_j, p_cal, self.temperature_calibration == "nearest_pressure",
-                                  2 if np.isclose(p_cal, 0) else 3, "ciśnienia p")
+                                  2 if np.isclose(p_cal, 0) else 3, "pressure p")
         t_used = self._pick_level(t_j, p_j, t_cal, self.pressure_calibration == "nearest_temperature",
-                                  2, "temperatury T - t_ref")
+                                  2, "temperature T - t_ref")
         if not np.isclose(p_used, 0) and np.unique(t_j[np.isclose(p_j, p_used)]).size < 3:
-            raise NotIdentifiableError("za mało poziomów temperatury do kalibracji A, B")
+            raise NotIdentifiableError("too few temperature levels to calibrate A, B")
 
         mask_temp = joint & np.isclose(p_true, p_used)
         mask_press = joint & np.isclose(t_true, t_used)
@@ -208,7 +208,7 @@ class JointPhysicalModel(BaseEstimator, RegressorMixin):
         p, T = y[:, 0], y[:, 1] - self.t_ref
         F = self._design(T, p)
         if np.linalg.matrix_rank(F) < F.shape[1]:
-            raise NotIdentifiableError("stany kalibracyjne nie wyznaczają współczynników A, B, C")
+            raise NotIdentifiableError("the calibration states do not determine coefficients A, B, C")
         coef, *_ = np.linalg.lstsq(F, X[:, :2], rcond=None)      # (k, 2): kolumny X, Y
         self.Ax_, self.Bx_, self.Cx_ = coef[:3, 0]
         self.Ay_, self.By_, self.Cy_ = coef[:3, 1]

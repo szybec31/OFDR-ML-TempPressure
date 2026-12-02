@@ -44,6 +44,8 @@ CONFIG_ALIASES = {
     "rh": "configs/hybrid_extrapolation.json",
     "run_final": "configs/final_comparison.json",
     "rf": "configs/final_comparison.json",
+    "run_exclude": "configs/exclude_temperatures.json",
+    "rx": "configs/exclude_temperatures.json",
     "ablations": "configs/ablations.json",
     "a": "configs/ablations.json",
 }
@@ -98,7 +100,9 @@ HELP = """Użycie: python main.py POLECENIE [POLECENIE ...]
   run_roi, rw               configs/roi_windows.json (szerokość ROI: okna 1-100 cm i pełne ROI jako dane uczące)
   run_drift, rd             configs/drift_zero_end.json (zad. 9: dryft zero_end, wskaźnik jakości)
   run_hybrid, rh            configs/hybrid_extrapolation.json (modele hybrydowe; interpolacja vs ekstrapolacja)
-  run_final, rf             configs/final_comparison.json (pkt 10-11: niepewność, predykcja konforemna, tabela końcowa)
+  run_final, rf             configs/final_comparison.json (pkt 10-11: niepewność, predykcja konforemna, tabela końcowa;
+                            schematy LOCO, LOSO, LOTO, LOPO i blokowy)
+  run_exclude, rx           configs/exclude_temperatures.json (wpływ usunięcia serii dT = 0 i dT = 16.2)
   ablations, a              configs/ablations.json
   experiment PLIK.json      dowolny plik konfiguracyjny
 

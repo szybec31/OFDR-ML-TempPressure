@@ -43,7 +43,7 @@ def _fit_ml(spec, rows, features, cfg, seed):
 
     if not spec.grid or n_splits < 2:
         est.fit(X, y)
-        return est, ({} if not spec.grid else {"_untuned": "za mało grup do strojenia"})
+        return est, ({} if not spec.grid else {"_untuned": "too few groups for tuning"})
 
     sd_p = float(np.std(y[targets[0]])) or 1.0
     sd_t = float(np.std(y[targets[1]])) or 1.0

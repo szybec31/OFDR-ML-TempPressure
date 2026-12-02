@@ -85,7 +85,7 @@ def _evaluate_design(train, test, specs, cfg, seed):
             model, best = _fit_ml(spec, train, feats, cfg, seed)
             pred = np.asarray(model.predict(test[feats]))
             if not np.all(np.isfinite(pred)):
-                raise NotIdentifiableError("niefizyczne / nieskończone predykcje")
+                raise NotIdentifiableError("non-physical / non-finite predictions")
         except (NotIdentifiableError, ValueError, np.linalg.LinAlgError) as e:
             row.update({"status": "not_identifiable", "note": str(e)[:120]})
             rows.append(row)
@@ -172,7 +172,7 @@ def _plot_model(curve, model, out_path, targets):
     for ax, t in zip(axes, targets):
         ref = full[f"{t}_rmse"].iloc[0]
         for x, ls in [(0.05, ":"), (0.10, "--"), (0.20, "-.")]:
-            ax.axhline(ref * (1 + x), color="grey", lw=0.8, ls=ls, label=f"pełna +{int(x * 100)}%")
+            ax.axhline(ref * (1 + x), color="grey", lw=0.8, ls=ls, label=f"full +{int(x * 100)}%")
         for method, g in c[c["method"] != "full"].groupby("method"):
             g = pd.concat([g, full]).sort_values("n_states")
             st = METHOD_STYLE.get(method, {})
@@ -182,11 +182,11 @@ def _plot_model(curve, model, out_path, targets):
                                 g[f"{t}_rmse_p90"].fillna(g[f"{t}_rmse"]), color=st.get("color"), alpha=0.15)
         ax.set_xscale("log")
         ax.set_yscale("log")
-        ax.set_xlabel(f"liczba stanów kalibracyjnych ({t_col}, p)")
+        ax.set_xlabel(f"number of calibration states ({t_col}, p)")
         ax.set_ylabel(_label(t))
         ax.grid(True, which="both", alpha=0.3)
     axes[0].legend(fontsize=7, ncol=2)
-    fig.suptitle(f"{model}: RMSE w funkcji liczby stanów (średnia po foldach; pasmo = p10-p90 powtórzeń)")
+    fig.suptitle(f"{model}: RMSE vs number of states (mean over folds; band = p10-p90 of repeats)")
     fig.tight_layout()
     fig.savefig(out_path, dpi=150)
     plt.close(fig)
@@ -206,11 +206,11 @@ def _plot_method(curve, method, models, out_path, targets):
                                 c[f"{t}_rmse_p90"].fillna(c[f"{t}_rmse"]), color=line.get_color(), alpha=0.15)
         ax.set_xscale("log")
         ax.set_yscale("log")
-        ax.set_xlabel(f"liczba stanów kalibracyjnych ({t_col}, p)")
+        ax.set_xlabel(f"number of calibration states ({t_col}, p)")
         ax.set_ylabel(_label(t))
         ax.grid(True, which="both", alpha=0.3)
     axes[0].legend(fontsize=8)
-    fig.suptitle(f"Porównanie modeli - wybór stanów: {method}")
+    fig.suptitle(f"Model comparison - state selection: {method}")
     fig.tight_layout()
     fig.savefig(out_path, dpi=150)
     plt.close(fig)
@@ -238,7 +238,7 @@ def _plot_designs(designs, out_path, t_col, sizes=(5, 12, 28)):
                 ax.set_xlabel(f"{t_col} [°C]", fontsize=8)
             if j == 0:
                 ax.set_ylabel("p [MPa]", fontsize=8)
-    fig.suptitle(f"Przykładowe plany kalibracyjne (fold {fold})", fontsize=10)
+    fig.suptitle(f"Example calibration designs (fold {fold})", fontsize=10)
     fig.tight_layout()
     fig.savefig(out_path, dpi=130)
     plt.close(fig)
@@ -312,13 +312,13 @@ def run_reduced_calibration(cfg, out_dir, df):
         f"{t}_{s}" for t in targets for s in ["rmse", "rmse_std", "rel"]]
     write_table(curve, out_dir, "curve_full")
     write_table(curve[show], out_dir, "curve",
-                f"RMSE vs liczba stanów (średnia po {raw['fold'].nunique()} foldach; std po powtórzeniach; "
-                f"rel = względem pełnej kalibracji)")
+                f"RMSE vs number of states (mean over {raw['fold'].nunique()} folds; std over repeats; "
+                f"rel = relative to full calibration)")
     write_table(min_n, out_dir, "min_states",
-                "Minimalna liczba stanów, przy której RMSE pogarsza się nie więcej niż o x% (p, T, oba)", digits=1)
+                "Minimum number of states for which RMSE worsens by at most x% (p, T, both)", digits=1)
 
     status = raw.groupby(["model", "status"]).size().unstack(fill_value=0).reset_index()
-    write_table(status, out_dir, "status_counts", "Liczba kalibracji wg statusu")
+    write_table(status, out_dir, "status_counts", "Number of calibrations by status")
 
     for model in models:
         _plot_model(curve, model, os.path.join(out_dir, f"rmse_vs_states_{model}.png"), targets)

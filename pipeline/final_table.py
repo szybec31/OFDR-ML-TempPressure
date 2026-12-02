@@ -4,6 +4,7 @@ Punkt 11: końcowe porównanie modeli - jedna tabela z wyników kilku wariantów
 Klucz konfiguracji "final_table" (nazwy wariantów z listy "variants"):
     {"main": "condition",          # schemat główny: RMSE / MAE T, MSE / MAE p, max |błąd|, bias
      "loso": "series", "loto": "temperature", "lopo": "pressure",
+     "block": "block",             # usunięte prostokąty (T, p) - schemat "block"
      "conformal": "condition",     # wariant, z którego biorą się szerokości przedziałów predykcji
      "zero_end": "condition",      # wariant, z którego bierze się błąd na zero_end (out-of-fold)
      "reduced_calibration": null,  # opcjonalnie: ścieżka do min_states.csv z run_reduced (empiryczne minimum)
@@ -12,7 +13,7 @@ Klucz konfiguracji "final_table" (nazwy wariantów z listy "variants"):
 Konwencje:
 - RMSE, MAE, MSE, bias - średnia po foldach referencyjnych danego wariantu (jak results_table),
 - max |błąd| - maksimum po wszystkich predykcjach testowych foldów referencyjnych (pooled),
-- schematy leave-one-*-out: RMSE p i T (średnia po foldach) i liczba foldów, w których model działał,
+- schematy leave-one-*-out i blokowy: RMSE p i T (średnia po foldach) i liczba foldów, w których model działał,
 - liczba parametrów: mediana po foldach schematu głównego (count_parameters, bez standaryzacji);
   "nonparametric" = liczba rośnie z danymi (SVR, GP, RF),
 - minimalna liczba stanów: z rejestru modeli (identyfikowalność) i - jeżeli podano wynik run_reduced -
@@ -28,7 +29,7 @@ from .conformal import conformal_wide
 from .models import get_model_spec
 
 FINAL_DEFAULTS = {"main": "condition", "loso": "series", "loto": "temperature", "lopo": "pressure",
-                  "conformal": "condition", "zero_end": "condition",
+                  "block": "block", "conformal": "condition", "zero_end": "condition",
                   "reduced_calibration": None, "reduced_threshold": 10}
 
 
@@ -47,7 +48,8 @@ def build_final_table(infos, cfg, targets):
     ft = dict(FINAL_DEFAULTS)
     ft.update(cfg.get("final_table") or {})
     p, t = targets
-    missing = [ft[k] for k in ("main", "loso", "loto", "lopo", "conformal", "zero_end") if ft[k] not in infos]
+    keys = ("main", "loso", "loto", "lopo", "block", "conformal", "zero_end")
+    missing = [ft[k] for k in keys if ft.get(k) and ft[k] not in infos]
     if missing:
         print(f"UWAGA (tabela końcowa): brak wariantów {sorted(set(missing))} - odpowiednie kolumny będą puste")
 
@@ -75,8 +77,8 @@ def build_final_table(infos, cfg, targets):
                 if c in us:
                     table[f"main_{c}"] = table["model"].map(us[c])
 
-    for key, name in [("loso", "LOSO"), ("loto", "LOTO"), ("lopo", "LOPO")]:
-        info = infos.get(ft[key])
+    for key, name in [("loso", "LOSO"), ("loto", "LOTO"), ("lopo", "LOPO"), ("block", "BLOCK")]:
+        info = infos.get(ft.get(key))
         if info is None:
             continue
         s = info["summary_common"].set_index("model")
@@ -135,23 +137,23 @@ def compact_final_table(table, targets, ft):
                         (f"bias_{t}", f"bias {t} [°C]"), (f"bias_{p}", "bias p [MPa]")]:
             row[name] = fmt(r.get(c, np.nan), 4 if c.startswith("MSE") else 3)
         if f"main_{t}_rmse_lo" in r:
-            row[f"RMSE p / {t}: przedział (replikacje)"] = (
+            row[f"RMSE p / {t}: interval (replicates)"] = (
                 f"[{fmt(r[f'main_{p}_rmse_lo'])}; {fmt(r[f'main_{p}_rmse_hi'])}] / "
                 f"[{fmt(r[f'main_{t}_rmse_lo'])}; {fmt(r[f'main_{t}_rmse_hi'])}]")
         if f"main_{t}_rmse_diff_vs_ref_median" in r and not pd.isna(r[f"main_{t}_rmse_diff_vs_ref_median"]):
-            row[f"dRMSE vs analityczny p / {t}"] = (
+            row[f"dRMSE vs analytical p / {t}"] = (
                 f"{fmt(r[f'main_{p}_rmse_diff_vs_ref_median'])} [{fmt(r[f'main_{p}_rmse_diff_vs_ref_lo'])}; "
                 f"{fmt(r[f'main_{p}_rmse_diff_vs_ref_hi'])}] / {fmt(r[f'main_{t}_rmse_diff_vs_ref_median'])} "
                 f"[{fmt(r[f'main_{t}_rmse_diff_vs_ref_lo'])}; {fmt(r[f'main_{t}_rmse_diff_vs_ref_hi'])}]")
-        for name in ("LOSO", "LOTO", "LOPO"):
+        for name in ("LOSO", "LOTO", "LOPO", "BLOCK"):
             if f"{name}_RMSE_{p}" in r:
                 row[f"{name} RMSE p / {t}"] = (f"{fmt(r[f'{name}_RMSE_{p}'])} / {fmt(r[f'{name}_RMSE_{t}'])}"
                                                f" ({r[f'{name}_n_folds']})")
         if "n_params" in r:
-            row["l. parametrów"] = "" if pd.isna(r["n_params"]) else (
-                f"{int(r['n_params'])}" + (" (nieparam.)" if r.get("param_kind") == "nonparametric" else ""))
+            row["n. parameters"] = "" if pd.isna(r["n_params"]) else (
+                f"{int(r['n_params'])}" + (" (nonparam.)" if r.get("param_kind") == "nonparametric" else ""))
         emp = f"min_states_empirical_{int(ft['reduced_threshold'])}pct"
-        row["min. l. stanów"] = (f"{int(r['min_states_identifiable'])}"
+        row["min. states"] = (f"{int(r['min_states_identifiable'])}"
                                  + (f" / {fmt(r[emp], 0)}" if emp in r and not pd.isna(r[emp]) else ""))
         for lvl in (90, 95):
             if f"{p}_PI{lvl}_width" in r:

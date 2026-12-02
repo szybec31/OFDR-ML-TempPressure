@@ -39,7 +39,8 @@ New to the project? Start with the guide (in Polish): [docs/przewodnik_po_projek
    python main.py run_reduced                           # configs/reduced_calibration.json (fewer calibration states, task 6)
    python main.py run_spatial                           # configs/spatial_windows.json (spatial windows along the ROI, task 7)
    python main.py run_drift                             # configs/drift_zero_end.json (task 9: zero_end drift, quality index; docs/dryft_zero_end.md)
-   python main.py run_final                             # configs/final_comparison.json (tasks 10-11: uncertainty, conformal intervals, final table; docs/niepewnosc_i_porownanie.md)
+   python main.py run_final                             # configs/final_comparison.json (tasks 10-11: uncertainty, conformal intervals, final table; LOCO, LOSO, LOTO, LOPO and block schemes; docs/niepewnosc_i_porownanie.md)
+   python main.py run_exclude                           # configs/exclude_temperatures.json (effect of removing the dT = 0 and dT = 16.2 series in the condition, temperature, pressure and block schemes; exclusion_effect table)
    python main.py run_roi                               # configs/roi_windows.json (ROI width: 1-100 cm windows as training samples)
    python main.py experiment configs/analytical_dT_vs_Tp.json  # analytical models, dT vs Tp, 4 validation schemes (~30 s)
    python main.py experiment configs/my_experiment.json # any config
@@ -110,7 +111,13 @@ New to the project? Start with the guide (in Polish): [docs/przewodnik_po_projek
      point: `calibration_temperature` (target units, `null` = dT = 0) for C and `calibration_pressure` (MPa,
      default 0) for A, B. AN-BL-NEAREST falls back to the nearest available temperature / pressure level when
      the calibration point is missing from the training fold,
-   - every run saves `rmse_per_fold/<model>.png` - RMSE of pressure and temperature in each fold, one figure per model.
+   - every run saves `rmse_per_fold/<model>.png` - RMSE of pressure and temperature in each fold, one figure per model,
+   - `"exclude_temperatures"` (list of temperature levels in target units, e.g. `[0, 16.2]` for dT) removes those
+     levels from the whole dataset before splitting: training, test, calibration and `zero_end`. T_ref of the
+     physical models is resolved on the full data first. An unknown level is an error. The removed records are
+     listed in `excluded_temperatures.md`. With variants, every variant that excludes temperatures is compared
+     with the variant of the same `split` and no exclusions on the same test samples (`exclusion_effect` table
+     and `exclusion_effect_<split>.png` in the run directory).
 
 7. Run jupyterlab (*optional)
    ```

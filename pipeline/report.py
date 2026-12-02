@@ -253,7 +253,7 @@ def fold_regimes(df, fold_defs, t_col):
             row[f"gap_{name}"] = float(np.max([np.min(np.abs(levels - v)) for v in test_levels]))
             if row[f"dist_{name}"] > 0:
                 kinds.append(name)
-        row["regime"] = "ekstrapolacja " + "+".join(kinds) if kinds else "interpolacja"
+        row["regime"] = "extrapolation " + "+".join(kinds) if kinds else "interpolation"
         rows.append(row)
     return pd.DataFrame(rows)
 
@@ -265,8 +265,8 @@ def regime_comparison(folds, regimes, models, baseline, fold_ids, targets):
     w których model jest lepszy (wins).
     """
     reg = regimes.set_index("fold")["regime"]
-    groups = [("wszystkie", list(fold_ids))]
-    for r in sorted(reg.unique(), key=lambda x: (x != "interpolacja", x)):
+    groups = [("all", list(fold_ids))]
+    for r in sorted(reg.unique(), key=lambda x: (x != "interpolation", x)):
         groups.append((r, [f for f in fold_ids if reg.get(f) == r]))
     ok = folds[folds["status"] == "ok"].set_index(["model", "fold"])
     rows = []
@@ -290,7 +290,7 @@ def regime_comparison(folds, regimes, models, baseline, fold_ids, targets):
 
 
 def plot_regime_comparison(comp, out_path, targets):
-    regimes = [r for r in comp["regime"].unique() if r != "wszystkie"]
+    regimes = [r for r in comp["regime"].unique() if r != "all"]
     if len(regimes) < 2:
         return
     models = list(dict.fromkeys(comp["model"]))
@@ -307,7 +307,7 @@ def plot_regime_comparison(comp, out_path, targets):
         ax.set_yscale("log")
         ax.grid(axis="y", alpha=0.3)
     np.atleast_1d(axes)[0].legend()
-    fig.suptitle("RMSE: foldy interpolacyjne vs ekstrapolacyjne (średnia po foldach)")
+    fig.suptitle("RMSE: interpolation vs extrapolation folds (mean over folds)")
     fig.tight_layout()
     fig.savefig(out_path, dpi=150)
     plt.close(fig)
@@ -381,22 +381,22 @@ def drift_report(df, preds, summary_common, rd, cfg, targets, out_dir):
         rd_ref = residual_drift_summary(rd).set_index("model").loc[ref]
 
     write_table(seq, out_dir, "repeatability_series_sequence",
-                "Przebieg serii z czasów akwizycji (kierunek ciśnienia, czas zero_start -> zero_end)", 3)
+                "Series course from acquisition times (pressure sweep direction, time zero_start -> zero_end)", 3)
     write_table(params, out_dir, "repeatability_series_parameters",
-                "Parametry dryftu każdej serii: ΔX0, ΔY0, Δm0 = (ΔX0+ΔY0)/2, Δd0 = ΔX0-ΔY0 [GHz] "
-                "(zero_end - zero_start) i ich przeliczenie na T i p (AN-JOINT bez zero_end)", 4)
+                "Drift parameters of each series: ΔX0, ΔY0, Δm0 = (ΔX0+ΔY0)/2, Δd0 = ΔX0-ΔY0 [GHz] "
+                "(zero_end - zero_start) and their conversion to T and p (AN-JOINT fitted without zero_end)", 4)
     write_table(dr.quality_flags(params, rmse_ref)[["series_id", t_col, "dT_drift", "dp_drift", "Q_T", "Q_p", "Q", "flag"]],
                 out_dir, "repeatability_quality_flags",
-                f"Wskaźnik jakości Q = max(|ΔT_drift|/RMSE_T, |Δp_drift|/RMSE_p), RMSE z {ref}", 3)
+                f"Quality indicator Q = max(|ΔT_drift|/RMSE_T, |Δp_drift|/RMSE_p), RMSE from {ref}", 3)
     if not check.empty:
         write_table(check, out_dir, "repeatability_drift_correction",
-                    "Weryfikacja wskaźnika: RMSE predykcji out-of-fold przed/po liniowej korekcie dryftu w czasie", 4)
+                    "Indicator check: RMSE of out-of-fold predictions before / after a linear-in-time drift correction", 4)
     profile = dr.series_error_profile(preds, params, times, targets, ref)
     if not profile.empty:
         write_table(profile, out_dir, "repeatability_error_profile",
-                    f"Przebieg błędu T ({ref}, out-of-fold) w czasie serii: skoki przy starcie / końcu vs nachylenie", 3)
+                    f"T error course ({ref}, out-of-fold) over the series: jumps at start / end vs slope", 3)
     write_table(dr.answers(params, pairs, rmse_ref, check, t_col, rd_ref, profile), out_dir, "repeatability_answers",
-                f"Dryft zero_end - odpowiedzi na pytania z zadania 9 (odniesienie: {ref})")
+                f"zero_end drift - answers to the questions of task 9 (reference: {ref})")
     dr.plot_drift(params, pairs, t_col, os.path.join(out_dir, "repeatability_drift.png"))
 
 
@@ -452,7 +452,7 @@ def plot_rmse_per_fold(folds, models, out_dir, targets, run_name=""):
             ax.bar(x, np.where(np.isnan(vals), 0, vals), color=colors[t])
             valid = vals[~np.isnan(vals)]
             if len(valid):
-                ax.axhline(valid.mean(), color="k", ls="--", lw=0.8, label=f"średnia = {valid.mean():.3f}")
+                ax.axhline(valid.mean(), color="k", ls="--", lw=0.8, label=f"mean = {valid.mean():.3f}")
                 ax.set_ylim(0, valid.max() * 1.25)
                 ax.legend(loc="upper right", fontsize=8)
                 for xi, v in zip(x, vals):
@@ -464,8 +464,8 @@ def plot_rmse_per_fold(folds, models, out_dir, targets, run_name=""):
             ax.grid(axis="y", alpha=0.3)
         axes[-1].set_xticks(x)
         axes[-1].set_xticklabels(labels, rotation=45, ha="right", fontsize=8)
-        axes[-1].set_xlabel("fold: grupa testowa")
-        fig.suptitle(f"{run_name}: {m} - RMSE w foldach ({int(ok.sum())}/{len(x)} ok)")
+        axes[-1].set_xlabel("fold: test group")
+        fig.suptitle(f"{run_name}: {m} - RMSE per fold ({int(ok.sum())}/{len(x)} ok)")
         fig.tight_layout()
         fig.savefig(os.path.join(out_dir, f"{m}.png"), dpi=130)
         plt.close(fig)
@@ -503,17 +503,17 @@ def plot_rmse_vs_window(window_level, sample_level, out_path, targets):
         for i, (model, g) in enumerate(sample_level.groupby("model", sort=False)):
             color = f"C{i % 10}"
             g = g.assign(L=g["roi_window_cm"].map(length)).sort_values("L")
-            ax.plot(g["L"], g[col], marker="o", ms=4, ls="--", color=color, label=f"{model} (próbka)")
+            ax.plot(g["L"], g[col], marker="o", ms=4, ls="--", color=color, label=f"{model} (sample)")
             w = window_level[window_level["model"] == model]
             w = w.assign(L=w["roi_window_cm"].map(length)).sort_values("L")
             ax.plot(w["L"], w[col], marker=".", ms=4, ls="-", color=color, alpha=0.6)
         ax.set_xscale("log")
         ax.set_yscale("log")
-        ax.set_xlabel("szerokość okna ROI L [cm] (350 = pełne ROI)")
+        ax.set_xlabel("ROI window length L [cm] (350 = full ROI)")
         ax.set_ylabel(f"RMSE {t} [{TARGET_UNITS[t]}]")
         ax.grid(True, which="both", alpha=0.3)
     axes[0].legend(fontsize=7, ncol=2)
-    fig.suptitle("RMSE vs szerokość okna ROI (ciągła: pojedyncze okno, przerywana: średnia z okien próbki)")
+    fig.suptitle("RMSE vs ROI window length (solid: single window, dashed: mean over the windows of a sample)")
     fig.tight_layout()
     fig.savefig(out_path, dpi=150)
     plt.close(fig)
@@ -533,8 +533,8 @@ def plot_pred_vs_true(predictions, models, fold_ids, out_path, targets):
             lo, hi = p[t].min(), p[t].max()
             ax.plot([lo, hi], [lo, hi], color="k", lw=0.8)
             ax.set_title(f"{m}: {t}")
-            ax.set_xlabel("prawdziwe")
-            ax.set_ylabel("przewidziane")
+            ax.set_xlabel("true")
+            ax.set_ylabel("predicted")
     fig.tight_layout()
     fig.savefig(out_path, dpi=120)
     plt.close(fig)
@@ -550,7 +550,7 @@ def plot_residual_hist(predictions, models, fold_ids, out_path, targets):
         p = test[test["model"] == m]
         for j, t in enumerate(targets):
             axes[i, j].hist(p[f"{t}_pred"] - p[t], bins=40)
-            axes[i, j].set_title(f"{m}: reszty {t} (pred - true)")
+            axes[i, j].set_title(f"{m}: residuals {t} (pred - true)")
     fig.tight_layout()
     fig.savefig(out_path, dpi=120)
     plt.close(fig)
@@ -568,48 +568,48 @@ def build_report(result, df, cfg, out_dir):
     # okna ROI: predykcji są miliony wierszy - zapis skompresowany
     preds.to_csv(os.path.join(out_dir, "predictions.csv.gz" if windowed else "predictions.csv"), index=False)
     if not result["coefficients"].empty:
-        write_table(result["coefficients"], out_dir, "physical_coefficients", "Współczynniki modeli analitycznych per fold", 6)
+        write_table(result["coefficients"], out_dir, "physical_coefficients", "Coefficients of the analytical models per fold", 6)
     coefs = result.get("model_coefficients", pd.DataFrame())
     if not coefs.empty:
         coefs.to_csv(os.path.join(out_dir, "model_coefficients.csv"), index=False)
         write_table(coefficient_summary(coefs), out_dir, "model_coefficients_summary",
-                    "Współczynniki modeli (fizyczne, CD-*, liniowe) - mediana i rozrzut po foldach", 6)
+                    "Model coefficients (physical, CD-*, linear) - median and spread over folds", 6)
 
     all_folds = sorted(folds["fold"].unique().tolist())
     policy = cfg.get("common_folds", "baseline") if baseline else "all"
     common = common_folds(folds, policy, baseline)
     excluded = sorted(set(all_folds) - set(common))
     status = folds.pivot_table(index=["fold", "test_group"], columns="model", values="status", aggfunc="first").reset_index()
-    write_table(status, out_dir, "fold_status", "Status modeli w foldach (ok / not_identifiable)")
+    write_table(status, out_dir, "fold_status", "Model status in folds (ok / not_identifiable)")
 
     per_fold_cols = ["fold", "test_group", "model", "status", "n_test"] + [
         f"{t}_{m}" for t in targets for m in ["rmse", "mae", "bias"]]
     per_fold = folds[[c for c in per_fold_cols if c in folds.columns]].sort_values(["fold", "model"])
-    write_table(per_fold, out_dir, "results_per_fold", "Wyniki w poszczególnych foldach")
+    write_table(per_fold, out_dir, "results_per_fold", "Results in individual folds")
 
     summary_common = summarize(folds, models, targets, common)
     summary_all = summarize(folds, models, targets, None)
     write_table(summary_common, out_dir, "summary_common_folds")
     write_table(summary_all, out_dir, "summary_all_valid_folds")
     if policy == "all":
-        rule = "działają wszystkie modele"
+        rule = "all models are valid"
     elif policy == "baseline":
-        rule = f"działa {baseline}"
+        rule = f"{baseline} is valid"
     else:
-        rule = f"działają {', '.join(policy)}"
-    title = (f"Wyniki na foldach referencyjnych ({len(common)}/{len(all_folds)}; foldy, w których {rule}), "
-             f"średnia (std) po foldach")
+        rule = f"{', '.join(policy)} are valid"
+    title = (f"Results on reference folds ({len(common)}/{len(all_folds)}; folds where {rule}), "
+             f"mean (std) over folds")
     short = summary_common.loc[summary_common["n_folds"] < len(common), "model"].tolist()
     if short:
-        title += (f". UWAGA: {', '.join(short)} - mniej foldów (N/A w części foldów), "
-                  f"ich średnie nie są wprost porównywalne z resztą; porównanie parami: paired_tests, gain_vs_baseline")
+        title += (f". NOTE: {', '.join(short)} - fewer folds (N/A in some folds), "
+                  f"their means are not directly comparable with the others; pairwise comparison: paired_tests, gain_vs_baseline")
     write_table(compact_summary(summary_common, targets), out_dir, "results_table", title)
     pooled = pooled_metrics(preds, models, common, targets)
     write_table(pooled, out_dir, "pooled_metrics",
-                "Metryki pooled (predykcje ze wspólnych foldów złączone), w tym R^2 globalne")
+                "Pooled metrics (predictions from the reference folds combined), including global R^2")
     if "n_params" in folds:
         write_table(parameter_table(folds, models), out_dir, "model_parameters",
-                    "Liczba parametrów dopasowywanych na danych (mediana po foldach; bez standaryzacji cech)", 0)
+                    "Number of parameters fitted to the data (median over folds; feature standardisation not counted)", 0)
 
     conformal = pd.DataFrame()
     conf_cfg = cfg.get("conformal") or {}
@@ -619,9 +619,9 @@ def build_report(result, df, cfg, out_dir):
         if not conformal.empty:
             conf_blocks.to_csv(os.path.join(out_dir, "conformal_per_block.csv"), index=False)
             write_table(conformal, out_dir, "conformal_intervals",
-                        f"Grupowa predykcja konforemna (blok = {conf_cfg.get('block', 'fold')}, predykcje out-of-fold, "
-                        "foldy referencyjne): połowa szerokości q, szerokość 2q, pokrycie leave-one-block-out; "
-                        "inf = za mało bloków dla danego poziomu", 3)
+                        f"Group conformal prediction (block = {conf_cfg.get('block', 'fold')}, out-of-fold predictions, "
+                        "reference folds): half-width q, width 2q, leave-one-block-out coverage; "
+                        "inf = too few blocks for the given level", 3)
 
     summary_samples = None
     if windowed:
@@ -631,23 +631,23 @@ def build_report(result, df, cfg, out_dir):
         summary_samples = summarize(sf, models, targets, common)
         write_table(summary_samples, out_dir, "summary_common_folds_sample_level")
         write_table(compact_summary(summary_samples, targets), out_dir, "results_table_sample_level",
-                    "Wyniki na poziomie próbki: predykcja = średnia z okien ROI danej próbki "
-                    f"(foldy referencyjne {len(common)}/{len(all_folds)}), średnia (std) po foldach")
+                    "Sample-level results: prediction = mean over the ROI windows of a sample "
+                    f"(reference folds {len(common)}/{len(all_folds)}), mean (std) over folds")
 
     if baseline and len(common) >= 2:
         write_table(paired_tests(folds, baseline, models, common, targets), out_dir, "paired_tests",
-                    f"Testy parowane vs {baseline} (foldy referencyjne, w których działają oba modele; n w wierszu)", 4)
+                    f"Paired tests vs {baseline} (reference folds where both models are valid; n in each row)", 4)
         write_table(gain_table(folds, baseline, models, common, targets), out_dir, "gain_vs_baseline",
-                    f"Współczynnik zysku G względem {baseline} (RMSE na foldach wspólnych dla pary)", 2)
+                    f"Gain G relative to {baseline} (RMSE on the folds shared by the pair)", 2)
 
     regimes = fold_regimes(df, result["fold_defs"], t_col)
     if not regimes.empty:
         write_table(regimes, out_dir, "fold_regimes",
-                    "Rodzaj zadania w foldach: interpolacja / ekstrapolacja (zakresy T i p w treningu)", 2)
+                    "Task type per fold: interpolation / extrapolation (T and p ranges in training)", 2)
         comp = regime_comparison(folds, regimes, models, baseline, common, targets)
         write_table(comp, out_dir, "regime_comparison",
-                    "RMSE osobno dla foldów interpolacyjnych i ekstrapolacyjnych (foldy referencyjne); "
-                    f"diff = model - {baseline} (ujemne = model lepszy), wins = foldy, w których model lepszy")
+                    "RMSE separately for interpolation and extrapolation folds (reference folds); "
+                    f"diff = model - {baseline} (negative = model better), wins = folds where the model is better")
         plot_regime_comparison(comp, os.path.join(out_dir, "rmse_by_regime.png"), targets)
 
     drift = signal_drift(df, t_col)
@@ -660,20 +660,20 @@ def build_report(result, df, cfg, out_dir):
             delta_mu_norm=("delta_mu_norm", "mean"),
         ).reset_index()
         write_table(by_t, out_dir, f"repeatability_signal_drift_by_{t_col}",
-                    f"Dryft sygnału zero_end - zero_start wg {t_col}", 4)
+                    f"Signal drift zero_end - zero_start by {t_col}", 4)
     rd = residual_drift(preds, drift, targets)
     if not rd.empty:
         rd.to_csv(os.path.join(out_dir, "repeatability_residual_drift.csv"), index=False)
         write_table(residual_drift_summary(rd), out_dir, "repeatability_residual_drift_summary",
-                    "Residual Drift na zero_end (predykcje out-of-fold)", 4)
+                    "Residual Drift on zero_end (out-of-fold predictions)", 4)
 
     if not windowed and (df["point_type"] == "zero_end").any():
         drift_report(df, preds, summary_common, rd, cfg, targets, out_dir)
 
-    write_table(result["split_diagnostics"], out_dir, "split_diagnostics", "Diagnostyka podziałów (wspólne serie train/test)")
+    write_table(result["split_diagnostics"], out_dir, "split_diagnostics", "Split diagnostics (series shared by train / test)")
 
     plot_rmse_bars(summary_common, os.path.join(out_dir, "rmse_common_folds.png"),
-                   f"{cfg['name']}: RMSE na wspólnych foldach", targets)
+                   f"{cfg['name']}: RMSE on reference folds", targets)
     plot_rmse_per_fold(folds, models, os.path.join(out_dir, "rmse_per_fold"), targets, cfg["name"])
     plot_pred_vs_true(preds, models, common, os.path.join(out_dir, "pred_vs_true.png"), targets)
     plot_residual_hist(preds, models, common, os.path.join(out_dir, "residuals_hist.png"), targets)
