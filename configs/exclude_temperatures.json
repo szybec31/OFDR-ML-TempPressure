@@ -1,0 +1,272 @@
+{
+  "name": "exclude_temperatures",
+  "description": "Wpływ serii dT = 0 i dT = 16.2 (podejrzane: dT = 0 to seria referencyjna kalibracji ciśnieniowej AN-BL, dT = 16.2 zmierzona 2,5 miesiąca przed resztą, z odstającą czułością i bez niskich ciśnień). Dla każdego schematu (condition, temperature, pressure, block - prostokąty (T, p) jak w block_holdout.json) cztery warianty: wszystkie dane, bez dT = 0, bez dT = 16.2, bez obu. exclude_temperatures usuwa poziomy z CAŁEGO zbioru (trening, test, kalibracja, zero_end). Tabela exclusion_effect porównuje każdy wariant z wariantem 'all' tego samego schematu na tych samych próbkach testowych. Bez dT = 0 AN-BL nie ma serii kalibracji ciśnieniowej (N/A we wszystkich foldach) - stąd odniesienie AN-JOINT, a AN-BL-NEAREST bierze C z najbliższej temperatury.",
+  "seed": 42,
+  "features": [
+    "mu_Y",
+    "mu_X",
+    "m",
+    "d",
+    "std_Y",
+    "std_X",
+    "iqr_Y",
+    "iqr_X"
+  ],
+  "models": [
+    "AN-BL",
+    "AN-BL-NEAREST",
+    "AN-JOINT",
+    "CD-LIN",
+    "CD-POLY",
+    "MO-LR",
+    "POLY2-RIDGE",
+    "SVR-RBF",
+    "NYSTROEM-SVR",
+    "HYB-JOINT-RIDGE",
+    "HYB-JOINT-GP"
+  ],
+  "baseline": "AN-JOINT",
+  "model_params": {
+    "AN-BL": {
+      "calibration_temperature": null,
+      "calibration_pressure": 0.0
+    },
+    "AN-BL-NEAREST": {
+      "calibration_temperature": null,
+      "calibration_pressure": 0.0
+    }
+  },
+  "uncertainty": {
+    "n_replicates": 0
+  },
+  "variants": [
+    {
+      "name": "condition_all",
+      "split": "condition",
+      "inner_cv": {
+        "n_splits": 3,
+        "group": "condition_id"
+      },
+      "exclude_temperatures": []
+    },
+    {
+      "name": "condition_no_dT0",
+      "split": "condition",
+      "inner_cv": {
+        "n_splits": 3,
+        "group": "condition_id"
+      },
+      "exclude_temperatures": [
+        0.0
+      ]
+    },
+    {
+      "name": "condition_no_dT16",
+      "split": "condition",
+      "inner_cv": {
+        "n_splits": 3,
+        "group": "condition_id"
+      },
+      "exclude_temperatures": [
+        16.2
+      ]
+    },
+    {
+      "name": "condition_no_dT0_dT16",
+      "split": "condition",
+      "inner_cv": {
+        "n_splits": 3,
+        "group": "condition_id"
+      },
+      "exclude_temperatures": [
+        0.0,
+        16.2
+      ]
+    },
+    {
+      "name": "temperature_all",
+      "split": "temperature",
+      "exclude_temperatures": []
+    },
+    {
+      "name": "temperature_no_dT0",
+      "split": "temperature",
+      "exclude_temperatures": [
+        0.0
+      ]
+    },
+    {
+      "name": "temperature_no_dT16",
+      "split": "temperature",
+      "exclude_temperatures": [
+        16.2
+      ]
+    },
+    {
+      "name": "temperature_no_dT0_dT16",
+      "split": "temperature",
+      "exclude_temperatures": [
+        0.0,
+        16.2
+      ]
+    },
+    {
+      "name": "pressure_all",
+      "split": "pressure",
+      "exclude_temperatures": []
+    },
+    {
+      "name": "pressure_no_dT0",
+      "split": "pressure",
+      "exclude_temperatures": [
+        0.0
+      ]
+    },
+    {
+      "name": "pressure_no_dT16",
+      "split": "pressure",
+      "exclude_temperatures": [
+        16.2
+      ]
+    },
+    {
+      "name": "pressure_no_dT0_dT16",
+      "split": "pressure",
+      "exclude_temperatures": [
+        0.0,
+        16.2
+      ]
+    },
+    {
+      "name": "block_all",
+      "split": "block",
+      "blocks": [
+        {
+          "name": "high_T_high_p",
+          "dT_min": 37.5,
+          "p_min": 7
+        },
+        {
+          "name": "low_T_high_p",
+          "dT_min": 16.2,
+          "dT_max": 24.7,
+          "p_min": 7
+        },
+        {
+          "name": "high_T_low_p",
+          "dT_min": 37.5,
+          "p_min": 0.1,
+          "p_max": 3
+        },
+        {
+          "name": "center_hole",
+          "dT_min": 24.7,
+          "dT_max": 33,
+          "p_min": 4,
+          "p_max": 6
+        }
+      ],
+      "exclude_temperatures": []
+    },
+    {
+      "name": "block_no_dT0",
+      "split": "block",
+      "blocks": [
+        {
+          "name": "high_T_high_p",
+          "dT_min": 37.5,
+          "p_min": 7
+        },
+        {
+          "name": "low_T_high_p",
+          "dT_min": 16.2,
+          "dT_max": 24.7,
+          "p_min": 7
+        },
+        {
+          "name": "high_T_low_p",
+          "dT_min": 37.5,
+          "p_min": 0.1,
+          "p_max": 3
+        },
+        {
+          "name": "center_hole",
+          "dT_min": 24.7,
+          "dT_max": 33,
+          "p_min": 4,
+          "p_max": 6
+        }
+      ],
+      "exclude_temperatures": [
+        0.0
+      ]
+    },
+    {
+      "name": "block_no_dT16",
+      "split": "block",
+      "blocks": [
+        {
+          "name": "high_T_high_p",
+          "dT_min": 37.5,
+          "p_min": 7
+        },
+        {
+          "name": "low_T_high_p",
+          "dT_min": 16.2,
+          "dT_max": 24.7,
+          "p_min": 7
+        },
+        {
+          "name": "high_T_low_p",
+          "dT_min": 37.5,
+          "p_min": 0.1,
+          "p_max": 3
+        },
+        {
+          "name": "center_hole",
+          "dT_min": 24.7,
+          "dT_max": 33,
+          "p_min": 4,
+          "p_max": 6
+        }
+      ],
+      "exclude_temperatures": [
+        16.2
+      ]
+    },
+    {
+      "name": "block_no_dT0_dT16",
+      "split": "block",
+      "blocks": [
+        {
+          "name": "high_T_high_p",
+          "dT_min": 37.5,
+          "p_min": 7
+        },
+        {
+          "name": "low_T_high_p",
+          "dT_min": 16.2,
+          "dT_max": 24.7,
+          "p_min": 7
+        },
+        {
+          "name": "high_T_low_p",
+          "dT_min": 37.5,
+          "p_min": 0.1,
+          "p_max": 3
+        },
+        {
+          "name": "center_hole",
+          "dT_min": 24.7,
+          "dT_max": 33,
+          "p_min": 4,
+          "p_max": 6
+        }
+      ],
+      "exclude_temperatures": [
+        0.0,
+        16.2
+      ]
+    }
+  ]
+}
