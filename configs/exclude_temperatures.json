@@ -20,10 +20,7 @@
     "CD-POLY",
     "MO-LR",
     "POLY2-RIDGE",
-    "SVR-RBF",
-    "NYSTROEM-SVR",
-    "HYB-JOINT-RIDGE",
-    "HYB-JOINT-GP"
+    "SVR-RBF"
   ],
   "baseline": "AN-JOINT",
   "model_params": {

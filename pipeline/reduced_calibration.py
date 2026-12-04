@@ -29,7 +29,7 @@ from baselines.models.physical_model import NotIdentifiableError
 from .calibration_design import DETERMINISTIC, select_states
 from .cv import _fit_ml
 from .metrics import TARGET_UNITS, evaluate, get_targets
-from .models import get_model_spec
+from .models import build_estimator, get_model_spec
 from .report import write_table
 from .splits import select_folds
 
@@ -82,8 +82,13 @@ def _evaluate_design(train, test, specs, cfg, seed):
             continue
         feats = spec.features or cfg["features"]
         try:
-            model, best = _fit_ml(spec, train, feats, cfg, seed)
-            pred = np.asarray(model.predict(test[feats]))
+            if spec.kind == "physical":
+                # AN-BL / AN-BL-NEAREST wybierają punkty kalibracji z flag ról - dostają pełne wiersze (jak w cv.py)
+                model, best = build_estimator(spec, seed, cfg).fit(train, train[targets]), {}
+                pred = np.asarray(model.predict(test))
+            else:
+                model, best = _fit_ml(spec, train, feats, cfg, seed)
+                pred = np.asarray(model.predict(test[feats]))
             if not np.all(np.isfinite(pred)):
                 raise NotIdentifiableError("non-physical / non-finite predictions")
         except (NotIdentifiableError, ValueError, np.linalg.LinAlgError) as e:
